@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pečenko — Vreme</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            min-height: 100vh;
+            background: linear-gradient(135deg, var(--bg-from, #1a1a2e) 0%, var(--bg-to, #0f3460) 100%);
+            color: white;
+            transition: --bg-from 1.2s ease, --bg-to 1.2s ease;
+        }
+
+        /* Dynamic background themes */
+        body.clear-day    { --bg-from: #1565c0; --bg-to: #0d47a1; }
+        body.clear-night  { --bg-from: #0a0a2e; --bg-to: #1a1a4e; }
+        body.cloudy       { --bg-from: #455a64; --bg-to: #263238; }
+        body.rainy        { --bg-from: #1e3a5f; --bg-to: #0d1b2a; }
+        body.snowy        { --bg-from: #4a7ba7; --bg-to: #6fa3c7; }
+        body.stormy       { --bg-from: #1a1040; --bg-to: #0d0820; }
+
+        .app {
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 20px 16px 40px;
+        }
+
+        /* ── Header ── */
+        header {
+            text-align: center;
+            padding: 32px 20px 16px;
+        }
+        header h1 {
+            font-size: 3rem;
+            font-weight: 900;
+            letter-spacing: -2px;
+            background: linear-gradient(135deg, #ffffff 0%, #a8d8ea 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        header p {
+            color: rgba(255,255,255,0.55);
+            font-size: 0.9rem;
+            margin-top: 4px;
+            letter-spacing: 0.5px;
+        }
+
+        /* ── Search ── */
+        .search-container {
+            position: relative;
+            max-width: 480px;
+            margin: 22px auto 10px;
+        }
+        .search-input {
+            width: 100%;
+            padding: 14px 52px 14px 22px;
+            border-radius: 50px;
+            border: 1.5px solid rgba(255,255,255,0.22);
+            background: rgba(255,255,255,0.12);
+            backdrop-filter: blur(12px);
+            color: white;
+            font-size: 1rem;
+            outline: none;
+            transition: all 0.25s;
+        }
+        .search-input::placeholder { color: rgba(255,255,255,0.45); }
+        .search-input:focus {
+            background: rgba(255,255,255,0.18);
+            border-color: rgba(255,255,255,0.4);
+        }
+        .search-btn {
+            position: absolute;
+            right: 8px; top: 50%;
+            transform: translateY(-50%);
+            background: rgba(255,255,255,0.18);
+            border: none; border-radius: 50%;
+            width: 38px; height: 38px;
+            cursor: pointer; color: white;
+            font-size: 1rem;
+            transition: background 0.2s;
+        }
+        .search-btn:hover { background: rgba(255,255,255,0.28); }
+
+        .suggestions {
+            position: absolute;
+            top: calc(100% + 8px); left: 0; right: 0;
+            background: rgba(10, 25, 60, 0.96);
+            backdrop-filter: blur(20px);
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.12);
+            overflow: hidden;
+            z-index: 100;
+            display: none;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        .suggestion-item {
+            padding: 12px 18px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transition: background 0.15s;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+        .suggestion-item:last-child { border-bottom: none; }
+        .suggestion-item:hover { background: rgba(255,255,255,0.1); }
+        .sug-name { font-weight: 600; font-size: 0.95rem; }
+        .sug-sub  { color: rgba(255,255,255,0.5); font-size: 0.82rem; margin-left: auto; }
+
+        /* ── Loading ── */
+        .loading {
+            text-align: center;
+            padding: 70px 20px;
+            display: none;
+        }
+        .spinner {
+            width: 42px; height: 42px;
+            border: 3px solid rgba(255,255,255,0.12);
+            border-top-color: rgba(255,255,255,0.85);
+            border-radius: 50%;
+            animation: spin 0.75s linear infinite;
+            margin: 0 auto 18px;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Error ── */
+        .error-msg {
+            text-align: center; padding: 16px 22px;
+            background: rgba(220, 50, 50, 0.15);
+            border: 1px solid rgba(220,50,50,0.35);
+            border-radius: 14px; margin: 12px 0;
+            display: none;
+        }
+
+        /* ── Welcome ── */
+        .welcome {
+            text-align: center;
+            padding: 50px 20px 30px;
+        }
+        .welcome .big-icon { font-size: 5rem; margin-bottom: 18px; }
+        .welcome h2 { font-size: 1.5rem; font-weight: 700; margin-bottom: 8px; }
+        .welcome p { color: rgba(255,255,255,0.6); font-size: 0.95rem; }
+
+        .quick-locations {
+            display: flex; flex-wrap: wrap;
+            gap: 10px; justify-content: center;
+            margin-top: 22px;
+        }
+        .quick-btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white; padding: 8px 20px;
+            border-radius: 50px; cursor: pointer;
+            font-size: 0.9rem; transition: all 0.2s;
+        }
+        .quick-btn:hover {
+            background: rgba(255,255,255,0.22);
+            transform: translateY(-2px);
+        }
+
+        /* ── Glass card ── */
+        .glass {
+            background: rgba(255,255,255,0.1);
+            backdrop-filter: blur(18px);
+            border-radius: 24px;
+            border: 1px solid rgba(255,255,255,0.15);
+            padding: 28px;
+            margin: 16px 0;
+        }
+
+        /* ── Current weather ── */
+        .loc-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 18px;
+        }
+        .loc-name   { font-size: 1.55rem; font-weight: 700; }
+        .loc-country { color: rgba(255,255,255,0.55); font-size: 0.88rem; margin-top: 2px; }
+        .loc-date   { color: rgba(255,255,255,0.55); font-size: 0.88rem; text-align: right; line-height: 1.6; }
+
+        .temp-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .temp-left {}
+        .main-temp {
+            font-size: 6.5rem;
+            font-weight: 200;
+            line-height: 1;
+            letter-spacing: -4px;
+        }
+        .main-desc  { font-size: 1.2rem; color: rgba(255,255,255,0.8); margin-top: 4px; }
+        .feels-like { font-size: 0.88rem; color: rgba(255,255,255,0.55); margin-top: 4px; }
+        .big-icon-right { font-size: 6rem; }
+
+        /* ── Detail cards ── */
+        .details-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 12px;
+            margin-top: 24px;
+        }
+        .detail-tile {
+            background: rgba(255,255,255,0.07);
+            border-radius: 16px; padding: 14px 10px;
+            text-align: center;
+        }
+        .detail-tile .d-icon { font-size: 1.4rem; margin-bottom: 6px; }
+        .detail-tile .d-val  { font-size: 1.15rem; font-weight: 600; }
+        .detail-tile .d-lbl  { font-size: 0.72rem; color: rgba(255,255,255,0.55); margin-top: 3px; }
+
+        /* ── Section title ── */
+        .section-title {
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 1.2px;
+            text-transform: uppercase;
+            color: rgba(255,255,255,0.55);
+            margin-bottom: 16px;
+        }
+
+        /* ── Hourly scroll ── */
+        .hourly-scroll {
+            display: flex; gap: 10px;
+            overflow-x: auto; padding-bottom: 8px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255,255,255,0.15) transparent;
+        }
+        .hourly-scroll::-webkit-scrollbar { height: 4px; }
+        .hourly-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.18); border-radius: 2px;
+        }
+        .h-card {
+            flex: 0 0 auto;
+            background: rgba(255,255,255,0.07);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 14px;
+            padding: 12px 14px;
+            text-align: center; min-width: 68px;
+        }
+        .h-card.now {
+            background: rgba(255,255,255,0.18);
+            border-color: rgba(255,255,255,0.28);
+        }
+        .h-time  { font-size: 0.78rem; color: rgba(255,255,255,0.55); margin-bottom: 6px; }
+        .h-icon  { font-size: 1.35rem; margin: 4px 0; }
+        .h-temp  { font-size: 0.92rem; font-weight: 600; }
+        .h-rain  { font-size: 0.72rem; color: #8ecff7; margin-top: 3px; }
+
+        /* ── Daily forecast ── */
+        .day-row {
+            display: flex;
+            align-items: center;
+            padding: 11px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+            gap: 8px;
+        }
+        .day-row:last-child { border-bottom: none; }
+        .d-name  { flex: 0 0 95px; font-weight: 500; font-size: 0.95rem; }
+        .d-name.today { color: #7ecaf7; font-weight: 700; }
+        .d-icon  { flex: 0 0 32px; font-size: 1.35rem; text-align: center; }
+        .d-rain  { flex: 0 0 52px; font-size: 0.78rem; color: #8ecff7; text-align: center; }
+        .d-bar   { flex: 1; display: flex; align-items: center; gap: 6px; }
+        .d-min   { font-size: 0.88rem; color: rgba(255,255,255,0.5); min-width: 34px; text-align: right; }
+        .d-max   { font-size: 0.88rem; font-weight: 700; min-width: 34px; }
+        .bar-wrap {
+            flex: 1; height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px; position: relative; overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%; border-radius: 3px;
+            background: linear-gradient(90deg, #5db8f0, #ff7e5f);
+        }
+
+        /* ── Footer ── */
+        footer {
+            text-align: center;
+            padding: 20px 0 10px;
+            font-size: 0.75rem;
+            color: rgba(255,255,255,0.3);
+        }
+        footer a { color: rgba(255,255,255,0.4); text-decoration: none; }
+        footer a:hover { color: rgba(255,255,255,0.7); }
+
+        /* ── Responsive ── */
+        @media (max-width: 560px) {
+            header h1   { font-size: 2.2rem; }
+            .main-temp  { font-size: 4.5rem; }
+            .big-icon-right { font-size: 4rem; }
+            .details-grid   { grid-template-columns: repeat(2, 1fr); }
+            .d-rain { display: none; }
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+
+    <header>
+        <h1>Pečenko</h1>
+        <p>Zanesljiva vremenska napoved</p>
+    </header>
+
+    <!-- Search -->
+    <div class="search-container">
+        <input type="text" id="searchInput" class="search-input"
+               placeholder="Iskanje kraja…" autocomplete="off" spellcheck="false"/>
+        <button class="search-btn" id="searchBtn" title="Išči">🔍</button>
+        <div class="suggestions" id="suggestions"></div>
+    </div>
+
+    <!-- Status messages -->
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p>Nalaganje podatkov…</p>
+    </div>
+    <div class="error-msg" id="errorMsg"></div>
+
+    <!-- Welcome screen -->
+    <div id="welcome">
+        <div class="welcome">
+            <div class="big-icon">⛅</div>
+            <h2>Dobrodošli v Pečenko</h2>
+            <p>Poiščite kraj ali izberite eno od priljubljenih mest:</p>
+            <div class="quick-locations">
+                <button class="quick-btn" onclick="quickLoad('Ljubljana','Slovenija',46.0569,14.5058)">Ljubljana</button>
+                <button class="quick-btn" onclick="quickLoad('Maribor','Slovenija',46.5547,15.6459)">Maribor</button>
+                <button class="quick-btn" onclick="quickLoad('Celje','Slovenija',46.2297,15.2681)">Celje</button>
+                <button class="quick-btn" onclick="quickLoad('Koper','Slovenija',45.5481,13.7301)">Koper</button>
+                <button class="quick-btn" onclick="quickLoad('Kranj','Slovenija',46.2389,14.3555)">Kranj</button>
+                <button class="quick-btn" onclick="quickLoad('Novo Mesto','Slovenija',45.8011,15.1688)">Novo Mesto</button>
+                <button class="quick-btn" onclick="quickLoad('Murska Sobota','Slovenija',46.6627,16.1662)">Murska Sobota</button>
+                <button class="quick-btn" onclick="quickLoad('Nova Gorica','Slovenija',45.9560,13.6450)">Nova Gorica</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Weather output -->
+    <div id="weatherOut" style="display:none;">
+
+        <!-- Current weather -->
+        <div class="glass">
+            <div class="loc-row">
+                <div>
+                    <div class="loc-name" id="locName"></div>
+                    <div class="loc-country" id="locCountry"></div>
+                </div>
+                <div class="loc-date" id="locDate"></div>
+            </div>
+            <div class="temp-row">
+                <div class="temp-left">
+                    <div class="main-temp" id="mainTemp"></div>
+                    <div class="main-desc" id="mainDesc"></div>
+                    <div class="feels-like" id="feelsLike"></div>
+                </div>
+                <div class="big-icon-right" id="bigIcon"></div>
+            </div>
+            <div class="details-grid">
+                <div class="detail-tile">
+                    <div class="d-icon">💧</div>
+                    <div class="d-val" id="dHumidity"></div>
+                    <div class="d-lbl">Vlažnost</div>
+                </div>
+                <div class="detail-tile">
+                    <div class="d-icon">💨</div>
+                    <div class="d-val" id="dWind"></div>
+                    <div class="d-lbl" id="dWindLbl">Veter</div>
+                </div>
+                <div class="detail-tile">
+                    <div class="d-icon">🌧️</div>
+                    <div class="d-val" id="dPrecip"></div>
+                    <div class="d-lbl">Padavine</div>
+                </div>
+                <div class="detail-tile">
+                    <div class="d-icon">☁️</div>
+                    <div class="d-val" id="dCloud"></div>
+                    <div class="d-lbl">Oblačnost</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Hourly -->
+        <div class="glass">
+            <div class="section-title">⏱ Urna napoved — naslednjih 24 ur</div>
+            <div class="hourly-scroll" id="hourlyForecast"></div>
+        </div>
+
+        <!-- Daily -->
+        <div class="glass">
+            <div class="section-title">📅 7-dnevna napoved</div>
+            <div id="dailyForecast"></div>
+        </div>
+
+    </div><!-- /weatherOut -->
+
+    <footer>
+        Podatki: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>
+        &nbsp;·&nbsp; Pečenko © 2025
+    </footer>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// Data tables
+// ─────────────────────────────────────────────
+const WX = {
+     0: { sl: 'Jasno nebo',           icon: '☀️',  bg: 'clear'  },
+     1: { sl: 'Pretežno jasno',       icon: '🌤️', bg: 'clear'  },
+     2: { sl: 'Delno oblačno',        icon: '⛅',  bg: 'clear'  },
+     3: { sl: 'Oblačno',              icon: '☁️',  bg: 'cloudy' },
+    45: { sl: 'Megla',                icon: '🌫️', bg: 'cloudy' },
+    48: { sl: 'Ledena megla',         icon: '🌫️', bg: 'cloudy' },
+    51: { sl: 'Rahla rosica',         icon: '🌦️', bg: 'rainy'  },
+    53: { sl: 'Zmerna rosica',        icon: '🌦️', bg: 'rainy'  },
+    55: { sl: 'Gosta rosica',         icon: '🌦️', bg: 'rainy'  },
+    61: { sl: 'Lahek dež',            icon: '🌧️', bg: 'rainy'  },
+    63: { sl: 'Zmeren dež',           icon: '🌧️', bg: 'rainy'  },
+    65: { sl: 'Močan dež',            icon: '🌧️', bg: 'rainy'  },
+    71: { sl: 'Lahek sneg',           icon: '🌨️', bg: 'snowy'  },
+    73: { sl: 'Zmeren sneg',          icon: '🌨️', bg: 'snowy'  },
+    75: { sl: 'Močan sneg',           icon: '❄️',  bg: 'snowy'  },
+    77: { sl: 'Snežna zrna',          icon: '🌨️', bg: 'snowy'  },
+    80: { sl: 'Lahke plohe',          icon: '🌦️', bg: 'rainy'  },
+    81: { sl: 'Zmerne plohe',         icon: '🌧️', bg: 'rainy'  },
+    82: { sl: 'Močne plohe',          icon: '⛈️',  bg: 'rainy'  },
+    85: { sl: 'Snežne plohe',         icon: '🌨️', bg: 'snowy'  },
+    86: { sl: 'Močne snežne plohe',   icon: '❄️',  bg: 'snowy'  },
+    95: { sl: 'Nevihta',              icon: '⛈️',  bg: 'stormy' },
+    96: { sl: 'Nevihta s točo',       icon: '⛈️',  bg: 'stormy' },
+    99: { sl: 'Nevihta z močno točo', icon: '⛈️',  bg: 'stormy' },
+};
+
+const DAYS   = ['Nedelja','Ponedeljek','Torek','Sreda','Četrtek','Petek','Sobota'];
+const MONTHS = ['januar','februar','marec','april','maj','junij','julij','avgust','september','oktober','november','december'];
+const WIND_D = ['S','SSV','SV','VSV','V','VJV','JV','JJV','J','JJZ','JZ','ZJZ','Z','ZSZ','SZ','SSZ'];
+
+function wxInfo(code) { return WX[code] || { sl: 'Neznano', icon: '🌡️', bg: 'clear' }; }
+function windDir(deg) { return WIND_D[Math.round(deg / 22.5) % 16]; }
+function isNight()    { const h = new Date().getHours(); return h < 6 || h >= 20; }
+
+function setTheme(code) {
+    const bg = wxInfo(code).bg;
+    document.body.className = bg === 'clear' ? (isNight() ? 'clear-night' : 'clear-day') : bg;
+}
+
+// ─────────────────────────────────────────────
+// Search
+// ─────────────────────────────────────────────
+const $input  = document.getElementById('searchInput');
+const $sugg   = document.getElementById('suggestions');
+let   _timer  = null;
+
+$input.addEventListener('input', () => {
+    clearTimeout(_timer);
+    const q = $input.value.trim();
+    if (q.length < 2) { $sugg.style.display = 'none'; return; }
+    _timer = setTimeout(() => doSearch(q, false), 320);
+});
+
+$input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { clearTimeout(_timer); doSearch($input.value.trim(), true); }
+});
+
+document.getElementById('searchBtn').addEventListener('click', () => {
+    clearTimeout(_timer); doSearch($input.value.trim(), true);
+});
+
+document.addEventListener('click', e => {
+    if (!e.target.closest('.search-container')) $sugg.style.display = 'none';
+});
+
+async function doSearch(q, autoLoad) {
+    if (!q) return;
+    try {
+        const r = await fetch(
+            `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=sl&format=json`
+        );
+        const d = await r.json();
+        if (!d.results || !d.results.length) {
+            if (autoLoad) showError('Kraj ni bil najden. Poskusite z drugim iskanjem.');
+            $sugg.style.display = 'none';
+            return;
+        }
+        if (autoLoad) { pickLocation(d.results[0]); $sugg.style.display = 'none'; return; }
+
+        $sugg.innerHTML = d.results.map(loc => {
+            const sub = [loc.admin1, loc.country].filter(Boolean).join(', ');
+            return `<div class="suggestion-item" data-lat="${loc.latitude}" data-lon="${loc.longitude}"
+                         data-name="${esc(loc.name)}" data-country="${esc(loc.country||'')}">
+                        <span>📍</span>
+                        <span class="sug-name">${esc(loc.name)}</span>
+                        <span class="sug-sub">${esc(sub)}</span>
+                    </div>`;
+        }).join('');
+        $sugg.style.display = 'block';
+
+        $sugg.querySelectorAll('.suggestion-item').forEach(el => {
+            el.addEventListener('click', () => {
+                pickLocation({
+                    latitude:  parseFloat(el.dataset.lat),
+                    longitude: parseFloat(el.dataset.lon),
+                    name:      el.dataset.name,
+                    country:   el.dataset.country,
+                });
+            });
+        });
+    } catch { /* network error: silently ignore */ }
+}
+
+function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function pickLocation(loc) {
+    $input.value = loc.name;
+    $sugg.style.display = 'none';
+    loadWeather(loc.latitude, loc.longitude, loc.name, loc.country || '');
+}
+
+function quickLoad(name, country, lat, lon) {
+    $input.value = name;
+    loadWeather(lat, lon, name, country);
+}
+
+// ─────────────────────────────────────────────
+// Weather loading
+// ─────────────────────────────────────────────
+function showLoading(on) {
+    document.getElementById('loading').style.display  = on ? 'block' : 'none';
+    document.getElementById('weatherOut').style.display = on ? 'none'  : 'block';
+    document.getElementById('welcome').style.display  = 'none';
+}
+
+function showError(msg) {
+    const el = document.getElementById('errorMsg');
+    el.textContent = '⚠️ ' + msg;
+    el.style.display = 'block';
+    setTimeout(() => el.style.display = 'none', 6000);
+}
+
+async function loadWeather(lat, lon, name, country) {
+    showLoading(true);
+    document.getElementById('errorMsg').style.display = 'none';
+    try {
+        const url =
+            `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+            `&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,` +
+            `weather_code,cloud_cover,wind_speed_10m,wind_direction_10m` +
+            `&hourly=temperature_2m,weather_code,precipitation_probability` +
+            `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum` +
+            `&timezone=auto&forecast_days=7`;
+
+        const res  = await fetch(url);
+        const data = await res.json();
+        renderWeather(data, name, country);
+        showLoading(false);
+    } catch {
+        showLoading(false);
+        document.getElementById('weatherOut').style.display = 'none';
+        document.getElementById('welcome').style.display    = 'block';
+        showError('Napaka pri nalaganju podatkov. Preverite internetno povezavo.');
+    }
+}
+
+// ─────────────────────────────────────────────
+// Render
+// ─────────────────────────────────────────────
+function renderWeather(data, name, country) {
+    const c = data.current;
+    const wx = wxInfo(c.weather_code);
+
+    // Background
+    setTheme(c.weather_code);
+
+    // Location & date
+    document.getElementById('locName').textContent    = name;
+    document.getElementById('locCountry').textContent = country;
+    const now = new Date();
+    document.getElementById('locDate').innerHTML =
+        `${DAYS[now.getDay()]}<br>${now.getDate()}. ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+
+    // Temperature
+    document.getElementById('mainTemp').textContent  = `${Math.round(c.temperature_2m)}°`;
+    document.getElementById('mainDesc').textContent  = wx.sl;
+    document.getElementById('feelsLike').textContent = `Občutek: ${Math.round(c.apparent_temperature)}°C`;
+    document.getElementById('bigIcon').textContent   = wx.icon;
+
+    // Details
+    document.getElementById('dHumidity').textContent = `${c.relative_humidity_2m}%`;
+    document.getElementById('dWind').textContent     = `${Math.round(c.wind_speed_10m)} km/h`;
+    document.getElementById('dWindLbl').textContent  = `Veter ${windDir(c.wind_direction_10m)}`;
+    document.getElementById('dPrecip').textContent   = `${c.precipitation} mm`;
+    document.getElementById('dCloud').textContent    = `${c.cloud_cover}%`;
+
+    // ── Hourly (next 24 h) ──
+    const times = data.hourly.time;
+    const nowTs = Date.now();
+    let startIdx = 0;
+    for (let i = 0; i < times.length; i++) {
+        if (new Date(times[i]).getTime() >= nowTs) { startIdx = i; break; }
+    }
+    const endIdx = Math.min(startIdx + 25, times.length);
+
+    document.getElementById('hourlyForecast').innerHTML =
+        times.slice(startIdx, endIdx).map((t, i) => {
+            const idx  = startIdx + i;
+            const hour = new Date(t).getHours();
+            const hi   = wxInfo(data.hourly.weather_code[idx]);
+            const rain = data.hourly.precipitation_probability[idx];
+            return `<div class="h-card ${i === 0 ? 'now' : ''}">
+                        <div class="h-time">${i === 0 ? 'Zdaj' : pad(hour) + ':00'}</div>
+                        <div class="h-icon">${hi.icon}</div>
+                        <div class="h-temp">${Math.round(data.hourly.temperature_2m[idx])}°</div>
+                        <div class="h-rain">${rain != null ? rain + '%' : ''}</div>
+                    </div>`;
+        }).join('');
+
+    // ── Daily ──
+    const allMax = data.daily.temperature_2m_max;
+    const allMin = data.daily.temperature_2m_min;
+    const gMin   = Math.min(...allMin);
+    const gMax   = Math.max(...allMax);
+    const range  = gMax - gMin || 1;
+
+    document.getElementById('dailyForecast').innerHTML =
+        data.daily.time.map((date, i) => {
+            const d     = new Date(date);
+            const di    = wxInfo(data.daily.weather_code[i]);
+            const tMin  = Math.round(allMin[i]);
+            const tMax  = Math.round(allMax[i]);
+            const precip = data.daily.precipitation_sum[i];
+            const label  = i === 0 ? 'Danes' : (i === 1 ? 'Jutri' : DAYS[d.getDay()]);
+
+            const barL = ((tMin - gMin) / range * 100).toFixed(1);
+            const barW = Math.max(((tMax - tMin) / range * 100), 8).toFixed(1);
+
+            return `<div class="day-row">
+                        <div class="d-name ${i === 0 ? 'today' : ''}">${label}</div>
+                        <div class="d-icon">${di.icon}</div>
+                        <div class="d-rain">${precip > 0.1 ? precip.toFixed(1) + ' mm' : ''}</div>
+                        <div class="d-bar">
+                            <div class="d-min">${tMin}°</div>
+                            <div class="bar-wrap">
+                                <div class="bar-fill" style="margin-left:${barL}%;width:${barW}%"></div>
+                            </div>
+                            <div class="d-max">${tMax}°</div>
+                        </div>
+                    </div>`;
+        }).join('');
+}
+
+function pad(n) { return n < 10 ? '0' + n : String(n); }
+</script>
+</body>
+</html>
